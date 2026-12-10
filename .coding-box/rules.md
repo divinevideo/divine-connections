@@ -31,6 +31,6 @@ CI runs the same suite as `npm run test:once` (plain `vitest run`) with Vitest's
 ## Protected Files and Change Boundaries
 
 - Never edit protected config or migration files (`package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts`, `wrangler.toml`, `migrations/**`) or the shared test helpers named in `protectedTestPaths` to weaken or silence a check; explain any necessary edit in the pull request summary.
-- Adding new unit or regression test files under `src/` or `scripts/tests/` is encouraged and is not blocked by `protectedTestPaths`.
+- Adding new unit or regression test files under `src/` is encouraged and is not blocked by `protectedTestPaths`. Script tests are different: the `provider-setup` check and CI's `test:provider-setup` script run only the two files named above, so add new cases inside those files. A new file under `scripts/tests/` is run by nothing, and one named `*.test.cjs` would be collected by Vitest instead.
 - Never log OAuth tokens, refresh tokens, webhook secrets, or signing keys in error messages or test fixtures.
 - Follow Conventional Commit titles (`feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`) because `.github/workflows/semantic_pr.yml` enforces semantic pull request titles in CI.
