@@ -1,0 +1,45 @@
+{
+  "stack": "node",
+  "instance": "standard-4",
+  "setup": [
+    "npm ci --ignore-scripts"
+  ],
+  "checks": [
+    {
+      "name": "typecheck",
+      "command": "tsc --noEmit",
+      "timeoutMs": 120000
+    },
+    {
+      "name": "provider-setup",
+      "command": "node --test scripts/tests/provider-setup.cjs scripts/tests/production-health.cjs",
+      "kind": "unit",
+      "timeoutMs": 120000
+    },
+    {
+      "name": "unit",
+      "command": "HOME=\"$TMPDIR\" XDG_CONFIG_HOME=\"$TMPDIR\" npx vitest run --no-file-parallelism --testTimeout=30000",
+      "kind": "unit",
+      "timeoutMs": 300000
+    }
+  ],
+  "rules": [
+    {
+      "path": ".coding-box/rules.md",
+      "paths": [
+        "src/**",
+        "scripts/**",
+        "migrations/**"
+      ],
+      "description": "Cloudflare Worker layout, offline tsc/vitest/node:test checks, and protected configs for divine-connections."
+    }
+  ],
+  "protectedTestPaths": [
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "vitest.config.ts",
+    "wrangler.toml",
+    "migrations/**"
+  ]
+}
