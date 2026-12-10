@@ -26,6 +26,8 @@ Declared checks run in fastest-first order and stop at the first failure:
 
 `node_modules/.bin` is on `PATH` only for the declared checks, not in a coder turn: use `npx tsc --noEmit` there, and run the `provider-setup` and `unit` commands exactly as `.coding-box.json` declares them. While iterating, narrow `unit` to the affected test file by appending its path to that command (`... npx vitest run ... src/path.test.ts`), then run all three declared checks before finishing.
 
+CI runs the same suite as `npm run test:once` (plain `vitest run`) with Vitest's default 5-second per-test timeout. The `unit` check allows 30 seconds as headroom for the offline container, so a test that needs more than 5 seconds passes here and fails CI: keep tests well under 5 seconds.
+
 ## Protected Files and Change Boundaries
 
 - Never edit protected config or migration files (`package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts`, `wrangler.toml`, `migrations/**`) or the shared test helpers named in `protectedTestPaths` to weaken or silence a check; explain any necessary edit in the pull request summary.
