@@ -29,7 +29,12 @@
       "paths": [
         "src/**",
         "scripts/**",
-        "migrations/**"
+        "migrations/**",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "vitest.config.ts",
+        "wrangler.toml"
       ],
       "description": "Cloudflare Worker layout, offline tsc/vitest/node:test checks, and protected configs for divine-connections."
     }
