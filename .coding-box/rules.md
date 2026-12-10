@@ -2,9 +2,9 @@
 
 ## Repository Layout
 
-`divine-connections` is a Cloudflare Worker and D1 TypeScript service managing cross-platform social connections and scheduled sync jobs.
+`divine-connections` is a Cloudflare Worker and D1 TypeScript service for opt-in video crossposting: OAuth connections to external platform accounts, per-platform posting preferences, and crosspost jobs.
 
-- `src/`: Worker HTTP/scheduled handlers, OAuth/provider integrations, D1 persistence, and Vitest tests.
+- `src/`: Worker HTTP, queue and scheduled handlers, OAuth/provider integrations, D1 persistence, and Vitest tests.
 - `scripts/`: provider setup, production health scripts, and `node:test` script tests (`scripts/tests/provider-setup.cjs`, `scripts/tests/production-health.cjs`).
 - `migrations/`: Cloudflare D1 SQL migrations.
 - `wrangler.toml`: Worker bindings and cron triggers.
@@ -18,7 +18,7 @@
 
 ## Verification Order and Fail-Fast Expectations
 
-Declared checks run in fastest-first order and stop at the first failure:
+Declared checks run in the order listed and stop at the first failure:
 
 1. `typecheck`: `tsc --noEmit` checks TypeScript types across the Worker and tests.
 2. `provider-setup`: `node --test scripts/tests/provider-setup.cjs scripts/tests/production-health.cjs` validates operational script contracts.
@@ -36,4 +36,4 @@ CI runs the same suite as `npm run test:once` (plain `vitest run`) with Vitest's
 - For `migrations/**` a necessary edit means a new file: schema changes go in a new numbered migration. Never edit, rename or delete an existing one and never drop or alter existing tables (`AGENTS.md`): the D1 database holds live production state and CI applies new migrations to it on merge. A new migration is flagged to the reviewer because `migrations/**` is protected, so say in the pull request summary why the issue needs it.
 - Adding new unit or regression test files under `src/` is encouraged and is not blocked by `protectedTestPaths`. Script tests are different: the `provider-setup` check and CI's `test:provider-setup` script run only the two files named above, so add new cases inside those files. A new file under `scripts/tests/` is run by nothing, and one named `*.test.cjs` would be collected by Vitest instead.
 - Never log OAuth tokens, refresh tokens, webhook secrets, or signing keys in error messages or test fixtures.
-- Follow Conventional Commit titles (`feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`) because `.github/workflows/semantic_pr.yml` enforces semantic pull request titles in CI.
+- Use a Conventional Commit pull request title, `type(scope): summary` or `type: summary`, with one of the types `AGENTS.md` allows (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `style`, `revert`); `.github/workflows/semantic_pr.yml` checks the title in CI.
