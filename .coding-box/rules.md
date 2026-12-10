@@ -13,7 +13,7 @@
 
 - Node.js 24 with npm (`package-lock.json`), Vitest (`vitest.config.ts`), and `node:test`.
 - Phase-1 baseline seeding runs `npm ci --ignore-scripts` and freezes the dependency workspace for Phase-2 offline execution.
-- Phase-2 coder turns and declared checks run completely offline (`enableInternet: false`) as unprivileged Linux users (`checker` UID 1002) over disposable hardlink workspaces so Vitest/Vite cache writes under `node_modules/.vite` succeed cleanly.
+- Phase-2 coder turns and declared checks run in a container without direct network access (`enableInternet: false`), each as its own unprivileged Linux user (declared checks as `checker`, UID 1002), over disposable hardlink workspaces so Vitest/Vite cache writes under `node_modules/.vite` succeed cleanly.
 - Never invoke `wrangler deploy`, `wrangler dev`, or live provider API calls inside Coding-Box checks.
 
 ## Verification Order and Fail-Fast Expectations
@@ -22,9 +22,9 @@ Declared checks run in fastest-first order and stop at the first failure:
 
 1. `typecheck`: `tsc --noEmit` checks TypeScript types across the Worker and tests.
 2. `provider-setup`: `node --test scripts/tests/provider-setup.cjs scripts/tests/production-health.cjs` validates operational script contracts.
-3. `unit`: `vitest run` executes the Vitest suite offline in single-run mode.
+3. `unit`: `npx vitest run`, with the environment prefix and flags declared in `.coding-box.json`, executes the Vitest suite offline in single-run mode.
 
-While iterating, narrow to the affected test file (`vitest run src/path.test.ts`), then run all three declared checks before finishing.
+`node_modules/.bin` is on `PATH` only for the declared checks, not in a coder turn: use `npx tsc --noEmit` there, and run the `provider-setup` and `unit` commands exactly as `.coding-box.json` declares them. While iterating, narrow `unit` to the affected test file by appending its path to that command (`... npx vitest run ... src/path.test.ts`), then run all three declared checks before finishing.
 
 ## Protected Files and Change Boundaries
 
