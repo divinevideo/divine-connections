@@ -46,6 +46,7 @@
     "vitest.config.ts",
     "wrangler.toml",
     "migrations/**",
+    "scripts/tests/**",
     "src/auth/test-helpers.ts",
     "src/db/test-helpers.ts",
     "src/funnelcake/source-metadata.test-helpers.ts",
