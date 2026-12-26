@@ -20,10 +20,10 @@ function run(provider, input, fail = false) {
   return { ...result, call }
 }
 for (const [provider, keys] of [['youtube', ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']], ['tiktok', ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET']], ['snapchat', ['SNAPCHAT_CLIENT_ID', 'SNAPCHAT_CLIENT_SECRET']]]) {
-  test(`${provider}: writes only a complete selected pair once through pinned bulk stdin`, () => {
+  test(`${provider}: writes only a complete selected pair once through locked Wrangler bulk stdin`, () => {
     const result = run(provider, 'synthetic-id"\\\nsynthetic-secret $()\n')
     assert.equal(result.status, 0, result.stderr)
-    assert.deepEqual(result.call.args, ['--no-install', 'wrangler@4.107.0', 'secret', 'bulk', '--name', 'divine-crossposter'])
+    assert.deepEqual(result.call.args, ['--no-install', 'wrangler', 'secret', 'bulk', '--name', 'divine-crossposter'])
     assert.deepEqual(JSON.parse(result.call.input), { [keys[0]]: 'synthetic-id"\\', [keys[1]]: 'synthetic-secret $()' })
     for (const value of ['synthetic-id', 'synthetic-secret', 'synthetic-runner-secret']) assert.ok(!(result.stdout + result.stderr).includes(value))
   })
@@ -44,4 +44,16 @@ test('bulk failure emits a safe summary without runner output', () => {
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /installation failed/i)
   assert.ok(!(result.stdout + result.stderr).includes('synthetic-runner-secret'))
+})
+test('helper runs the lockfile-installed Wrangler without downloading', () => {
+  const result = run('youtube', 'synthetic-id\nsynthetic-secret\n')
+  assert.equal(result.status, 0, result.stderr)
+  const command = result.call.args.slice(0, result.call.args.indexOf('secret'))
+  const dir = mkdtempSync(join(tmpdir(), 'provider-setup-test-'))
+  const env = { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: dir, npm_config_cache: dir, WRANGLER_SEND_METRICS: 'false' }
+  const version = spawnSync('npx', [...command, '--version'], { cwd: resolve('.'), env, encoding: 'utf8' })
+  rmSync(dir, { recursive: true, force: true })
+  assert.equal(version.status, 0, version.stderr)
+  const locked = JSON.parse(readFileSync(resolve('package-lock.json'), 'utf8')).packages['node_modules/wrangler'].version
+  assert.match(version.stdout, new RegExp(`\\b${locked.replaceAll('.', '\\.')}\\b`))
 })

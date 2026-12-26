@@ -36,8 +36,10 @@ bash scripts/install-publishing-secrets.sh snapchat
 ```
 
 The helper collects both hidden values before writing, aborts on missing input,
-and sends exactly the selected pair as JSON stdin to one pinned Wrangler bulk
-request targeting `divine-crossposter`. It does not enable a provider or deploy.
+and sends exactly the selected pair as JSON stdin to one Wrangler bulk request
+targeting `divine-crossposter`. It runs the Wrangler version locked in
+`package-lock.json` (`npx --no-install wrangler`, so run it from the repository
+root) and never downloads one. It does not enable a provider or deploy.
 It does not touch encryption, Instagram, X or Discord credentials. Use the
 provider-specific helper instead of the historical broad secret installer.
 Bulk success only establishes that the write was accepted; do not assume that

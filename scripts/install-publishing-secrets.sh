@@ -23,7 +23,7 @@ fi
 runner="${PUBLISHING_SECRET_RUNNER:-npx}"
 if ! printf '%s\0%s' "$client_id" "$client_secret" |
   node -e 'let input="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);process.stdin.on("end",()=>{const [id,secret]=input.split("\0");process.stdout.write(JSON.stringify({[process.argv[1]]:id,[process.argv[2]]:secret}));});' "$id_key" "$secret_key" |
-  "$runner" --no-install wrangler@4.107.0 secret bulk --name divine-crossposter >/dev/null 2>&1; then
+  "$runner" --no-install wrangler secret bulk --name divine-crossposter >/dev/null 2>&1; then
   unset client_id client_secret
   echo 'Credential installation failed. Check operator access before trying again.' >&2
   exit 1
