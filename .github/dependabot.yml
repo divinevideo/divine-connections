@@ -14,6 +14,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Held at 0.8.x: pre-1.0 minors can break vitest.config.ts, 0.13+ needs
+      # Vitest 4, and the package is renamed @cloudflare/vitest-plugin.
+      # Migrate it in its own PR. update-types leaves security updates eligible.
+      - dependency-name: "@cloudflare/vitest-pool-workers"
+        update-types: ["version-update:semver-minor"]
     groups:
       minor-and-patch:
         applies-to: version-updates
