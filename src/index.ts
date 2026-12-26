@@ -43,7 +43,8 @@ export { app }
 // TODO(#2): remove once Keycast no longer returns here and the domain is dropped.
 const LEGACY_VERIFY_HOST = 'verify.divine.video'
 const legacyVerifyApp = new Hono<{ Bindings: Env }>()
-legacyVerifyApp.use('*', cors({ origin: '*' }))
+// The methods are listed so a Hono default change cannot alter the legacy preflight.
+legacyVerifyApp.use('*', cors({ origin: '*', allowMethods: ['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'PATCH'] }))
 // Hono's /connections/* also matches /connections itself.
 legacyVerifyApp.all('/connections/*', (c) => c.notFound())
 legacyVerifyApp.all('*', (c) => {
