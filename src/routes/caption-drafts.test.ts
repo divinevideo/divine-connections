@@ -65,6 +65,39 @@ function browser(storage = new Map<string, string>(), owner = PUBKEY_A, target =
 }
 
 describe('manual caption drafts', () => {
+  it.each(['instagram', 'tiktok'])('shows only the current %s account and rejects an older preview', async platform => {
+    const refresh = html.slice(html.indexOf('async function refreshAccount()'), html.indexOf('const FUNNELCAKE_BASE'))
+    const rows = html.slice(html.indexOf('function renderVideoRows()'), html.indexOf('async function pollJobs('))
+    const list = { innerHTML: '' }
+    const run = new Function('api', 'list', 'platform', 'video', 'owner', `
+      let session, pubkey, connections, preferences, accountLoaded;
+      const platforms = [{platform, enabled:true}], videos = [{id:video}], videoJobs = {};
+      const getValidSession = async () => ({}), keycastPublicKey = async () => owner, fetchProfile = async () => null;
+      const renderAuthControls = () => {}, renderAccount = () => {}, renderConnectRows = () => {}, renderPreferenceRows = () => {}, loadVideos = async () => {};
+      const $ = () => list, escapeHtml = String, platformName = String, selectedYouTubeConnection = () => null;
+      const instagramVideoDestination = () => 'reel', instagramDestinationSelect = () => '';
+      const localStorage = {getItem: key => key.includes('conn_active') ? 'saved' : null};
+      ${refresh}
+      ${rows}
+      ${dialogCode}
+      return async () => {
+        await refreshAccount();
+        renderVideoRows();
+        return id => draftAccount(owner, platform, id);
+      };
+    `)
+    const connections = [
+      { ...account, platform, createdAt: 10, updatedAt: 30 },
+      { ...account, platform, id: 'conn_active', externalAccountId: 'external_active', createdAt: 20, updatedAt: 30 },
+      { ...account, platform, id: 'conn_recent', externalAccountId: 'external_recent', createdAt: 25, updatedAt: 25 },
+    ]
+    const select = await run(async () => ({ connections }), list, platform, VIDEO_EVENT_ID, PUBKEY_A)()
+    expect(list.innerHTML.match(/data-crosspost-platform=/g)).toHaveLength(1)
+    expect(list.innerHTML).toContain('Resume caption')
+    expect(select('conn_active').externalAccountId).toBe('external_active')
+    expect(() => select('conn_a')).toThrow('Account changed')
+  })
+
   it('isolates text by owner, source, platform and account and sends nothing on save or cancel', async () => {
     const storage = new Map<string, string>()
     const first = browser(storage)

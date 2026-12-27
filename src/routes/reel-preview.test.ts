@@ -78,7 +78,7 @@ describe('Reel caption preview and confirmation', () => {
 
   it.each([
     { instagramDestination: 'story' }, { platforms: ['x'] }, { instagramReelOptions: null },
-    ...[null, 'missing link', 'a'.repeat(2201) + url].map(confirmedCaption => ({ instagramReelOptions: { ...options, confirmedCaption } })),
+    ...[null, 'missing link', ' ' + options.confirmedCaption, options.confirmedCaption + '\n', 'a'.repeat(2201) + url].map(confirmedCaption => ({ instagramReelOptions: { ...options, confirmedCaption } })),
   ])('rejects invalid confirmation before enqueue (%#)', async override => {
     expect((await request({ ...requestBody, ...override })).status).toBe(400)
     expect(send).not.toHaveBeenCalled()

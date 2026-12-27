@@ -358,7 +358,7 @@ export async function createManualCrossposts(
     if (!override && saved?.instagramDestination) {
       throw new HttpError(409, 'instagram_destination_changed', 'Your Instagram destination changed. Review the Reel again.')
     }
-    instagramCaption = String(reel.confirmedCaption).trim()
+    instagramCaption = String(reel.confirmedCaption)
     const finalCaption = buildCrosspostCaption({
       caption: instagramCaption, eventId, authorName: snapshot.authorName, platform: 'instagram', template: env.CROSSPOST_ATTRIBUTION_TEMPLATE,
     })

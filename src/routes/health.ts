@@ -1157,6 +1157,13 @@ export function renderHome(env: Env): string {
         ]);
         accountLoaded = true;
         connections = connectionData.connections || [];
+        // Previews select one active account per platform. Match getActiveConnectionForPlatform
+        // so a Resume button and its preview always refer to the same draft.
+        for (const platform of ['instagram', 'tiktok']) {
+          const active = connections.filter(item => item.platform === platform && item.status === 'connected')
+            .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt)[0];
+          connections = connections.filter(item => item.platform !== platform || item.status !== 'connected' || item === active);
+        }
         preferences = preferenceData.preferences || [];
         renderConnectRows();
         renderPreferenceRows();
