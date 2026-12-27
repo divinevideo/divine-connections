@@ -35,13 +35,30 @@ bash scripts/install-publishing-secrets.sh tiktok
 bash scripts/install-publishing-secrets.sh snapchat
 ```
 
-The helper collects both hidden values before writing, aborts on missing input,
-and sends exactly the selected pair as JSON stdin to one pinned Wrangler bulk
-request targeting `divine-crossposter`. It does not enable a provider or deploy.
+Before prompting, the helper checks that this checkout's `node_modules/wrangler`
+is the version locked in `package-lock.json` and stops if it is missing or
+different; run `npm ci` with dev dependencies first. It always runs that
+checkout's `node_modules/.bin/wrangler`, whatever the current directory, and
+never downloads one. It collects both hidden values before writing, aborts on
+missing input, and sends exactly the selected pair as JSON stdin to one
+`wrangler versions secret bulk --name divine-crossposter` request. That copies
+the latest uploaded version of the existing Worker into a new version with the
+pair added. It does not deploy that version, does not create a Worker, and fails
+if `divine-crossposter` has no uploaded version. It does not enable a provider.
 It does not touch encryption, Instagram, X or Discord credentials. Use the
 provider-specific helper instead of the historical broad secret installer.
 Bulk success only establishes that the write was accepted; do not assume that
 an interrupted request made no change or print its payload while investigating.
+
+On success the helper prints the staged version ID. To find it later, run
+`npx wrangler versions list --name divine-crossposter`; the staged version has
+the message `Bulk updated 2 secrets`. It is based on the latest *uploaded*
+version, which may not be the one serving traffic, so compare it with
+`npx wrangler deployments status --name divine-crossposter` first. When
+deployment is authorized, deploy it with
+`npx wrangler versions deploy <version-id>@100% --name divine-crossposter`.
+A later Worker deploy can carry secrets forward from the latest version, so the
+provider flag, not the deployment state, is what keeps a provider off.
 
 | Provider | Complete pair | Registered callback | Requested scopes and external gates |
 | --- | --- | --- | --- |
