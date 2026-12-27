@@ -1,5 +1,6 @@
 // ABOUTME: Renders the hosted crossposter setup and manual publishing controls.
 // ABOUTME: Preserves existing opt-in and provider isolation guarantees.
+import { captionDraftScript } from './caption-drafts'
 import { Hono } from 'hono'
 import { parseYouTubePrivacyStatus } from '../config'
 import { getProviderSummaries } from '../platforms/registry'
@@ -646,8 +647,8 @@ export function renderHome(env: Env): string {
 
             <div class="panel">
               <div class="flow-section">
-                <h2>Post a video now.</h2>
-                <p>Your recent Divine videos. Send one to a connected platform whenever you like — same job either way, this is just the manual button.</p>
+                <h2>Share a recent video.</h2>
+                <p>Review a Reel or TikTok to save a caption on this browser. Select Post when you’re ready to share.</p>
                 <div class="connect-list" id="video-list"></div>
               </div>
             </div>
@@ -1156,6 +1157,13 @@ export function renderHome(env: Env): string {
         ]);
         accountLoaded = true;
         connections = connectionData.connections || [];
+        // Previews select one active account per platform. Match getActiveConnectionForPlatform
+        // so a Resume button and its preview always refer to the same draft.
+        for (const platform of ['instagram', 'tiktok']) {
+          const active = connections.filter(item => item.platform === platform && item.status === 'connected')
+            .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt)[0];
+          connections = connections.filter(item => item.platform !== platform || item.status !== 'connected' || item === active);
+        }
         preferences = preferenceData.preferences || [];
         renderConnectRows();
         renderPreferenceRows();
@@ -1224,7 +1232,7 @@ export function renderHome(env: Env): string {
           return;
         }
         const youtubeConnection = selectedYouTubeConnection();
-        const connected = connections.filter((item) => item.status === 'connected' && (item.platform !== 'snapchat' || item.snapchatProfileConfirmed) && (item.platform !== 'youtube' || item.id === youtubeConnection?.id));
+        const connected = connections.filter((item) => item.status === 'connected' && platforms.some(provider => provider.platform === item.platform && provider.enabled) && (item.platform !== 'snapchat' || item.snapchatProfileConfirmed) && (item.platform !== 'youtube' || item.id === youtubeConnection?.id));
         if (accountLoaded && connected.length === 0) {
           list.innerHTML = '<div class="connect-row"><span><strong>Connect a platform first</strong><small>Once a platform is connected you can post any video from here.</small></span></div>';
           return;
@@ -1256,8 +1264,10 @@ export function renderHome(env: Env): string {
               selector = youtubePrivacySelect(existing ? (existing.youtubePrivacyStatus || '${parseYouTubePrivacyStatus(env.YOUTUBE_DEFAULT_PRIVACY_STATUS)}') : youtubeVideoPrivacy(video.id),
                 'data-youtube-video="' + escapeHtml(video.id) + '"', !!existing) + ' ';
             }
-            return selector + '<button class="mini-button" data-crosspost-video="' + escapeHtml(video.id) + '" data-crosspost-platform="' + escapeHtml(connection.platform) + '" ' + (busy || posted ? 'disabled' : '') + '>' +
-              (busy ? 'Sending…' : posted ? 'Posted to ' + escapeHtml(platformName(connection.platform)) : 'Post to ' + escapeHtml(platformName(connection.platform))) + '</button>';
+            const review = connection.platform === 'tiktok' || (connection.platform === 'instagram' && (existing ? existing.instagramDestination : instagramVideoDestination(video.id)) !== 'story');
+            const action = review ? (hasCaptionDraft(video.id, connection) ? 'Resume caption for ' : 'Review for ') : 'Post to ';
+            return selector + '<button class="mini-button" data-crosspost-video="' + escapeHtml(video.id) + '" data-crosspost-platform="' + escapeHtml(connection.platform) + '" ' + (review ? 'data-review="true" ' : '') + (busy || posted || (existing && review) ? 'disabled' : '') + '>' +
+              (busy ? 'Sending…' : posted ? 'Posted to ' + escapeHtml(platformName(connection.platform)) : existing && review ? 'Already submitted' : action + escapeHtml(platformName(connection.platform))) + '</button>';
           }).join(' ');
           const thumb = typeof video.thumbnail === 'string' && video.thumbnail.startsWith('https://')
             ? '<img class="video-thumb" src="' + escapeHtml(video.thumbnail) + '" alt="" loading="lazy">'
@@ -1287,6 +1297,7 @@ export function renderHome(env: Env): string {
         }
       }
 
+      ${captionDraftScript}
       function tiktokFormOptions(form, data) {
         const value = (name) => form.querySelector('[name="' + name + '"]');
         const info = data.creatorInfo;
@@ -1332,7 +1343,9 @@ export function renderHome(env: Env): string {
       }
 
       async function confirmTikTok(videoId) {
+        const owner = pubkey;
         const [data, preview] = await Promise.all([api('/connections/tiktok/creator-info'), api('/videos/' + videoId + '/tiktok-preview')]);
+        const key = captionDraftKey(owner, videoId, draftAccount(owner, 'tiktok', data.connectionId));
         if (!Number.isFinite(preview.durationSeconds) || preview.durationSeconds <= 0 || preview.durationSeconds > data.creatorInfo.max_video_post_duration_sec) {
           throw new Error('This video exceeds the current TikTok duration limit.');
         }
@@ -1356,18 +1369,18 @@ export function renderHome(env: Env): string {
           form.querySelector('[type="submit"]').disabled = !valid;
           form.querySelector('[data-confirmation-help]').textContent = valid ? 'Ready to send this video with these choices.' : commercial && !field('brandOrganic').checked && !field('brandContent').checked ? 'You need to indicate if your content promotes yourself, a third party, or both.' : 'Choose privacy, review your caption and agree to the declaration to continue.';
         };
-        refresh();
         form.addEventListener('change', refresh);
         form.addEventListener('input', refresh);
         dialog.showModal();
         return new Promise((resolve) => {
           const finish = (value) => { dialog.close(); dialog.remove(); resolve(value); };
+          const clearDraft = attachCaptionDraft(form, key, finish, refresh);
           dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); });
           form.querySelector('[data-cancel]').addEventListener('click', () => finish(null));
           form.addEventListener('submit', (event) => {
             event.preventDefault();
             const options = tiktokFormOptions(form, data);
-            if (options) finish(options);
+            if (options) finish({ options, clearDraft });
           });
         });
       }
@@ -1411,13 +1424,21 @@ export function renderHome(env: Env): string {
           const destination = snapchatDestination;
           if (!window.confirm('Post this Divine video to ' + (account?.externalAccountName || 'your public profile') + ' as ' + (destination === 'story' ? 'a public Story? This shares a source link without text overlays.' : 'Spotlight? The first 160 characters of your Divine text and a source link are included. Snapchat must approve it before it is live.'))) { renderVideoRows(); return; }
         }
+        const instagram = platform === 'instagram' && instagramVideoDestination(videoId) ? { instagramDestination: instagramVideoDestination(videoId) } : {};
+        let review;
+        if (platform === 'instagram' && instagram.instagramDestination !== 'story') {
+          review = await confirmReel(videoId, instagram.instagramDestination);
+          if (!review) { renderVideoRows(); return; }
+          instagram.instagramReelOptions = review.options;
+        }
         let tiktokPostOptions;
         if (platform === 'tiktok') {
-          tiktokPostOptions = await confirmTikTok(videoId).catch(async (error) => {
+          review = await confirmTikTok(videoId).catch(async (error) => {
             await refreshAccount().catch(() => undefined);
             throw error;
           });
-          if (!tiktokPostOptions) { renderVideoRows(); return; }
+          if (!review) { renderVideoRows(); return; }
+          tiktokPostOptions = review.options;
         }
         let youtubeChannel;
         let youtubePrivacyStatus;
@@ -1433,14 +1454,24 @@ export function renderHome(env: Env): string {
         }
         const data = await api('/videos/' + videoId + '/crossposts', {
           method: 'POST',
-          body: JSON.stringify({ platforms: [platform], ...(platform === 'snapchat' ? { snapchatProfile, snapchatDestination } : {}), ...(platform === 'tiktok' ? { tiktokPostOptions } : {}), ...(platform === 'youtube' ? { youtubeChannel, youtubePrivacyStatus } : {}), ...(platform === 'instagram' && instagramVideoDestination(videoId) ? { instagramDestination: instagramVideoDestination(videoId) } : {}) }),
+          body: JSON.stringify({ platforms: [platform], ...(platform === 'snapchat' ? { snapchatProfile, snapchatDestination } : {}), ...(platform === 'tiktok' ? { tiktokPostOptions } : {}), ...(platform === 'youtube' ? { youtubeChannel, youtubePrivacyStatus } : {}), ...instagram }),
         }).catch(async (error) => {
-          if (platform === 'snapchat' || platform === 'tiktok' || platform === 'youtube') await refreshAccount().catch(() => undefined);
+          if (review || platform === 'snapchat' || platform === 'youtube') await refreshAccount().catch(() => undefined);
           throw error;
         });
         videoJobs[videoId] = data.jobs || [];
         renderVideoRows();
-        setStatus('Crosspost to ' + platformName(platform) + ' started.');
+        const job = videoJobs[videoId].find(item => item.platform === platform);
+        if (review && (!job || job.caption !== review.options.confirmedCaption || job.connectionId !== review.options.connectionId ||
+            (platform === 'instagram' && (job.instagramDestination || null) !== (instagram.instagramDestination || null)) ||
+            (platform === 'tiktok' && Object.keys(review.options).some(key => key !== 'creatorInfo' && job.tiktokPostOptions?.[key] !== review.options[key])))) {
+          setStatus('Could not confirm these choices. Check the existing job for this video.', 'error');
+        } else if (review && ['failed', 'skipped', 'needs_reauth'].includes(job.status)) {
+          setStatus('This video already has a job. Check its status before trying again.', 'error');
+        } else {
+          setStatus('Crosspost to ' + platformName(platform) + ' started.');
+          if (review) review.clearDraft();
+        }
         clearTimeout(videoPolls[videoId]);
         videoPolls[videoId] = setTimeout(() => pollJobs(videoId), 5000);
       }
@@ -1489,7 +1520,15 @@ export function renderHome(env: Env): string {
             if (target.disabled) return;
             target.disabled = true;
             const previousLabel = target.textContent;
-            target.textContent = 'Sending...';
+            if (target.dataset.review) {
+              if (target.dataset.crosspostPlatform === 'instagram' && instagramVideoDestination(target.dataset.crosspostVideo) === 'story') {
+                renderVideoRows();
+                return;
+              }
+              target.textContent = 'Loading preview…';
+            } else {
+              target.textContent = 'Sending...';
+            }
             try {
               await triggerCrosspost(target.dataset.crosspostVideo, target.dataset.crosspostPlatform);
             } catch (err) {
@@ -1509,6 +1548,7 @@ export function renderHome(env: Env): string {
         const target = event.target;
         if (target?.dataset?.instagramVideo) {
           instagramVideoDestinations[target.dataset.instagramVideo] = target.value;
+          renderVideoRows();
           return;
         }
         if (target?.dataset?.snapchatVideo) { snapchatVideoDestinations[target.dataset.snapchatVideo] = target.value; return; }

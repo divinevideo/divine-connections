@@ -6,6 +6,7 @@ import {
   createAutomaticCrossposts,
   createManualCrossposts,
   getCrosspostJob,
+  getInstagramSourcePreview,
   listVideoCrossposts,
 } from '../services/crossposts'
 import type { Env } from '../types'
@@ -32,6 +33,17 @@ function platformBody(body: unknown): string[] {
   return platforms
 }
 
+crossposts.get('/videos/:event_id/instagram-preview', async (c) => {
+  try {
+    const { pubkey } = await authenticateRequest(c.req.raw, c.env)
+    const response = jsonResponse(await getInstagramSourcePreview(c.env, pubkey, c.req.param('event_id')))
+    response.headers.set('cache-control', 'no-store')
+    return response
+  } catch (error) {
+    return errorResponse(error)
+  }
+})
+
 crossposts.post('/videos/:event_id/crossposts', async (c) => {
   try {
     const auth = await authenticateRequest(c.req.raw, c.env)
@@ -46,6 +58,7 @@ crossposts.post('/videos/:event_id/crossposts', async (c) => {
         tiktokPostOptions: (body as { tiktokPostOptions?: unknown }).tiktokPostOptions,
         youtubePrivacyStatus: (body as { youtubePrivacyStatus?: unknown }).youtubePrivacyStatus,
         youtubeChannel: (body as { youtubeChannel?: unknown }).youtubeChannel,
+        instagramReelOptions: (body as { instagramReelOptions?: unknown }).instagramReelOptions,
         instagramDestination: (body as { instagramDestination?: unknown }).instagramDestination,
       }),
     )

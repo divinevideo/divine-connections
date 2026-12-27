@@ -462,6 +462,26 @@ Use Cloudflare logs/tail when validating OAuth callbacks, queue processing, and 
 
 Part of [Divine](https://divine.video) — your playground for human creativity · [Brand guidelines](https://github.com/divinevideo/brand-guidelines)
 
+### Manual caption drafts
+
+On the hosted setup page, select an eligible recent video and choose **Review** for a connected Reel or TikTok destination. Edit or paste plain text, then choose **Save caption and close**. Use **Resume caption** on that video to edit again. **Cancel** preserves the last save. **Discard saved caption** removes it and restores the source text.
+
+- Only the caption is stored in localStorage, keyed by Divine public key, video event, platform, connection and external account. It survives sign-out in the same browser profile. Avoid shared browsers. Clearing site data removes local copies, including drafts for disconnected accounts and videos outside the recent list.
+- Saving creates no job. Existing automatic sharing runs independently. Review again to send. TikTok obtains fresh account settings and requires fresh privacy and consent choices on every review. The browser clears an unchanged saved copy after it receives a matching active or posted job. Check job status if a request is interrupted.
+- This flow uses a published, eligible Divine video. It has no media upload, cross-device sync, scheduling, agent access or provider activation. Stories have no caption. YouTube uploads retain the existing channel and visibility confirmation with a source-derived title and description.
+
+For a Reel, authenticated `GET /videos/:event_id/instagram-preview` returns the source media URL, original caption, attribution, canonical video URL and account identifiers. On manual submission, send the full reviewed caption including attribution (maximum 2200 characters) in the optional `instagramReelOptions` object. The hosted form trims the edited text and includes attribution unless the canonical link is already present. The API rejects confirmed text that would change during formatting, including leading or trailing whitespace. This example uses the preview response and a short edited caption.
+
+```js
+const { connectionId, externalAccountId, attribution, videoUrl } = preview
+const credit = editedText.includes(videoUrl) ? '' : attribution
+const confirmedCaption = [editedText.trim(), credit].filter(Boolean).join('\n\n')
+const body = { platforms: ['instagram'], instagramDestination: 'reel',
+  instagramReelOptions: { connectionId, externalAccountId, confirmedCaption } }
+```
+
+A stale account or a changed default for a legacy Reel requires another review. Older clients can omit the options and keep the existing source caption behavior.
+
 ### Instagram destinations
 
 The hosted crossposter offers a saved destination and an override on each video:
