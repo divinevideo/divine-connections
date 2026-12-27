@@ -7,7 +7,7 @@ import { parseYouTubePrivacyStatus } from '../config'
 import { youtubeTitle } from '../platforms/youtube'
 import type { DivineVideoEvent } from '../funnelcake/client'
 import { fetchVideoEvent, type DivineVideoLookup } from '../funnelcake/client'
-import { buildCrosspostCaption } from './attribution'
+import { buildCrosspostCaption, videoUrlFor } from './attribution'
 import { listAttempts } from '../db/attempts'
 import { getActiveConnectionForPlatform, getConnection } from '../db/connections'
 import { createOrGetJob, getJob, listJobsForVideo } from '../db/jobs'
@@ -187,6 +187,19 @@ function validateEvent(lookup: DivineVideoLookup | null, pubkey: string, eventId
   }
 }
 
+export async function getInstagramSourcePreview(env: Env, pubkey: string, eventIdValue: string) {
+  const eventId = ensureEventId(eventIdValue)
+  const account = await requireManualConnection(env, pubkey, 'instagram')
+  const source = validateEvent(await fetchVideoEvent(env, eventId), pubkey, eventId)
+  const attribution = buildCrosspostCaption({
+    caption: '', eventId, authorName: source.authorName, platform: 'instagram', template: env.CROSSPOST_ATTRIBUTION_TEMPLATE,
+  })
+  return {
+    caption: source.caption, mediaUrl: source.mediaUrl, attribution, videoUrl: videoUrlFor(eventId),
+    connectionId: account.id, externalAccountId: account.externalAccountId,
+  }
+}
+
 export async function getTikTokSourcePreview(env: Env, pubkey: string, eventIdValue: string) {
   const eventId = ensureEventId(eventIdValue)
   const source = validateEvent(await fetchVideoEvent(env, eventId), pubkey, eventId)
@@ -214,6 +227,7 @@ async function createJobsForConnections(
     connections: ConnectionRecord[]
     snapchatDestination?: SnapchatDestination | null
     instagramDestination?: InstagramDestination | null
+    instagramCaption?: string
     tiktokPostOptions?: TikTokPostOptions
     youtubePrivacyStatus?: YouTubePrivacyStatus | null
   },
@@ -252,7 +266,7 @@ async function createJobsForConnections(
       // gets only the first 160 characters of text. Other providers retain
       // their existing enqueue-time attribution.
       caption: connection.platform === 'snapchat' ? [...input.snapshot.caption].slice(0, 160).join('') : connection.platform === 'tiktok' && input.tiktokPostOptions ? input.tiktokPostOptions.confirmedCaption : buildCrosspostCaption({
-        caption: input.snapshot.caption,
+        caption: connection.platform === 'instagram' ? input.instagramCaption ?? input.snapshot.caption : input.snapshot.caption,
         eventId: input.eventId,
         authorName: input.snapshot.authorName,
         platform: connection.platform,
@@ -293,9 +307,15 @@ function assertYouTubeChannel(connection: ConnectionRecord | null | undefined, v
   }
 }
 
+function assertInstagramAccount(connection: ConnectionRecord | null | undefined, options: Record<string, unknown>) {
+  if (!connection || options.connectionId !== connection.id || options.externalAccountId !== connection.externalAccountId) {
+    throw new HttpError(409, 'instagram_account_changed', 'Your Instagram account changed. Review the Reel again.')
+  }
+}
+
 export async function createManualCrossposts(
   env: Env,
-  input: { pubkey: string; eventId: string; platforms: string[]; snapchatProfile?: unknown; snapchatDestination?: unknown; instagramDestination?: unknown; youtubePrivacyStatus?: unknown; youtubeChannel?: unknown; tiktokPostOptions?: unknown },
+  input: { pubkey: string; eventId: string; platforms: string[]; snapchatProfile?: unknown; snapchatDestination?: unknown; instagramDestination?: unknown; instagramReelOptions?: unknown; youtubePrivacyStatus?: unknown; youtubeChannel?: unknown; tiktokPostOptions?: unknown },
 ): Promise<CrosspostJobsResult> {
   const eventId = ensureEventId(input.eventId)
   if (!Array.isArray(input.platforms) || input.platforms.length === 0) {
@@ -305,9 +325,15 @@ export async function createManualCrossposts(
   const platforms = uniquePlatforms(input.platforms)
   const snapOverride = parseSnapchatDestination(input.snapchatDestination, platforms.includes('snapchat'))
   const override = parseInstagramDestination(input.instagramDestination, platforms.includes('instagram'))
+  const reel = input.instagramReelOptions === undefined ? null : asRecord(input.instagramReelOptions)
+  if (reel && (!platforms.includes('instagram') || override === 'story' ||
+    typeof reel.confirmedCaption !== 'string' || reel.confirmedCaption.length > 2200)) {
+    throw new HttpError(400, 'invalid_instagram_caption', 'Choose an Instagram Reel and a caption of at most 2200 characters.')
+  }
   const youtubeOverride = parseYouTubePrivacyOption(input.youtubePrivacyStatus, platforms.includes('youtube'))
   if (input.youtubeChannel !== undefined && !platforms.includes('youtube')) throw new HttpError(400, 'not_eligible', 'YouTube channel confirmation requires a YouTube destination')
   const connections = await Promise.all(platforms.map((platform) => requireManualConnection(env, input.pubkey, platform)))
+  if (reel) assertInstagramAccount(connections.find(connection => connection.platform === 'instagram'), reel)
   const youtubeConnection = connections.find(connection => connection.platform === 'youtube')
   if (youtubeConnection) assertYouTubeChannel(youtubeConnection, input.youtubeChannel)
   const snapchatConnection = connections.find(connection => connection.platform === 'snapchat')
@@ -325,9 +351,25 @@ export async function createManualCrossposts(
   const tiktokPostOptions = tiktokConnection ? await confirmTikTokOptions(env, tiktokConnection, input.tiktokPostOptions, snapshot.durationSeconds) : undefined
   const preferences = await getPreferences(env.DB, input.pubkey)
   const saved = preferences.find((preference) => preference.platform === 'instagram')
+  let instagramCaption: string | undefined
+  if (reel) {
+    // An omitted destination is the legacy Reel setting. A changed default must
+    // never turn a reviewed Reel into a Story or change its feed visibility.
+    if (!override && saved?.instagramDestination) {
+      throw new HttpError(409, 'instagram_destination_changed', 'Your Instagram destination changed. Review the Reel again.')
+    }
+    instagramCaption = String(reel.confirmedCaption).trim()
+    const finalCaption = buildCrosspostCaption({
+      caption: instagramCaption, eventId, authorName: snapshot.authorName, platform: 'instagram', template: env.CROSSPOST_ATTRIBUTION_TEMPLATE,
+    })
+    if (finalCaption !== instagramCaption) {
+      throw new HttpError(400, 'invalid_instagram_caption', 'Review the full caption including the Divine link before posting.')
+    }
+    assertInstagramAccount(await getActiveConnectionForPlatform(env.DB, input.pubkey, 'instagram'), reel)
+  }
   // Source lookup can race a disconnect or channel change; never silently retarget consent.
   if (youtubeConnection) assertYouTubeChannel(await getActiveConnectionForPlatform(env.DB, input.pubkey, 'youtube'), input.youtubeChannel)
-  return createJobsForConnections(env, { pubkey: input.pubkey, eventId, snapshot, connections, snapchatDestination: snapOverride ?? preferences.find(p => p.platform === 'snapchat')?.snapchatDestination, tiktokPostOptions, instagramDestination: override ?? saved?.instagramDestination, youtubePrivacyStatus: youtubeOverride ?? preferences.find((preference) => preference.platform === 'youtube')?.youtubePrivacyStatus })
+  return createJobsForConnections(env, { pubkey: input.pubkey, eventId, snapshot, connections, instagramCaption, snapchatDestination: snapOverride ?? preferences.find(p => p.platform === 'snapchat')?.snapchatDestination, tiktokPostOptions, instagramDestination: override ?? saved?.instagramDestination, youtubePrivacyStatus: youtubeOverride ?? preferences.find((preference) => preference.platform === 'youtube')?.youtubePrivacyStatus })
 }
 
 function isAutomaticPreference(preference: PreferenceRecord): boolean {
